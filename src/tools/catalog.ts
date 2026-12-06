@@ -19,6 +19,14 @@ export type ToolId =
   | 'pdf-to-docx'
   | 'pdf-to-xlsx'
   | 'pdf-to-pptx'
+  | 'metadata'
+  | 'extract-images'
+  | 'compare'
+  | 'pdf-to-markdown'
+  | 'nup'
+  | 'header-footer'
+  | 'annotate'
+  | 'md-to-pdf'
 
 export type ToolCategory = 'Semua' | 'Atur PDF' | 'Konversi' | 'Edit & Keamanan' | 'Special Tool'
 
@@ -202,5 +210,70 @@ export const TOOLS: ToolDef[] = [
     color: 'bg-violet-600',
     accept: '.pdf,application/pdf',
     lazy: true,
+  },
+  {
+    id: 'metadata',
+    name: 'Edit Metadata',
+    description: 'Lihat, ubah, atau bersihkan metadata (Author, Title, Creator) demi privasi.',
+    category: 'Edit & Keamanan',
+    color: 'bg-slate-600',
+    accept: '.pdf,application/pdf',
+  },
+  {
+    id: 'extract-images',
+    name: 'Extract Images',
+    description: 'Ambil semua gambar JPEG asli di dalam PDF dan unduh sekaligus sebagai ZIP.',
+    category: 'Konversi',
+    color: 'bg-pink-600',
+    accept: '.pdf,application/pdf',
+  },
+  {
+    id: 'compare',
+    name: 'Compare PDF',
+    description: 'Bandingkan teks dari 2 versi file PDF untuk melihat perubahan & revisi.',
+    category: 'Special Tool',
+    color: 'bg-indigo-600',
+    accept: '.pdf,application/pdf',
+    multiple: true,
+  },
+  {
+    id: 'pdf-to-markdown',
+    name: 'PDF to Markdown',
+    description: 'Ekstrak isi teks PDF ke format Markdown (.md) bersih siap salin.',
+    category: 'Konversi',
+    color: 'bg-zinc-800',
+    accept: '.pdf,application/pdf',
+  },
+  {
+    id: 'nup',
+    name: 'N-Up (2-in-1 / 4-in-1)',
+    description: 'Gabungkan 2 atau 4 halaman PDF ke dalam 1 lembar A4 siap cetak.',
+    category: 'Atur PDF',
+    color: 'bg-teal-600',
+    accept: '.pdf,application/pdf',
+  },
+  {
+    id: 'header-footer',
+    name: 'Header & Footer',
+    description: 'Tambahkan teks header dan footer otomatis di setiap halaman PDF.',
+    category: 'Edit & Keamanan',
+    color: 'bg-sky-600',
+    accept: '.pdf,application/pdf',
+  },
+  {
+    id: 'annotate',
+    name: 'Annotate / Edit PDF',
+    description: 'Tambahkan teks anotasi dengan posisi, ukuran, dan warna pilihan di atas PDF.',
+    category: 'Edit & Keamanan',
+    color: 'bg-amber-600',
+    accept: '.pdf,application/pdf',
+  },
+  {
+    id: 'md-to-pdf',
+    name: 'Markdown / HTML to PDF',
+    description: 'Tempel teks Markdown atau HTML lalu ekspor langsung menjadi PDF rapi.',
+    category: 'Konversi',
+    color: 'bg-fuchsia-600',
+    accept: '.md,.txt,.html,text/plain,text/markdown,text/html',
   },
 ]

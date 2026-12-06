@@ -33,6 +33,19 @@ import {
 } from '../engines/corePdf'
 import { renderPdfPageToCanvas, renderPdfThumbnails } from '../engines/pdfjs'
 import type { CompressionLevel } from '../engines/lazyCompress'
+import {
+  addHeaderFooter,
+  annotatePdfText,
+  comparePdfs,
+  extractPdfImages,
+  markdownOrHtmlToPdf,
+  nUpPdf,
+  pdfToMarkdown,
+  readPdfMetadata,
+  updatePdfMetadata,
+  type CompareDiffLine,
+  type PdfMetadata,
+} from '../engines/extraPdf'
 
 interface ToolWorkspaceProps {
   tool: ToolDef
@@ -119,6 +132,41 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
   const [ocrLang, setOcrLang] = useState<'ind' | 'eng' | 'eng+ind'>('ind')
   const [ocrText, setOcrText] = useState('')
 
+  // Metadata
+  const [meta, setMeta] = useState<PdfMetadata>({
+    title: '',
+    author: '',
+    subject: '',
+    keywords: '',
+    creator: '',
+    producer: '',
+  })
+
+  // Compare
+  const [compareDiffs, setCompareDiffs] = useState<CompareDiffLine[]>([])
+
+  // N-Up
+  const [nupCount, setNupCount] = useState<2 | 4>(2)
+
+  // Header & Footer
+  const [hfHeader, setHfHeader] = useState('')
+  const [hfFooter, setHfFooter] = useState('Dokumen Rahasia — offPDF')
+  const [hfSize, setHfSize] = useState(10)
+  const [hfAlign, setHfAlign] = useState<'left' | 'center' | 'right'>('center')
+
+  // Annotate
+  const [annText, setAnnText] = useState('DISETUJUI')
+  const [annPage, setAnnPage] = useState(1)
+  const [annX, setAnnX] = useState(10)
+  const [annY, setAnnY] = useState(15)
+  const [annSize, setAnnSize] = useState(18)
+  const [annColor, setAnnColor] = useState('#e5322d')
+
+  // Markdown / HTML to PDF
+  const [mdInput, setMdInput] = useState(
+    '# Judul Dokumen\n\nTulis atau tempel teks **Markdown** atau HTML di sini.\n\n## Subjudul\nDokumen ini akan dikonversi ke PDF secara 100% offline.'
+  )
+
   useEffect(() => {
     setFiles([])
     setError('')
@@ -129,7 +177,32 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
     setRedactBoxes([])
     setRedactPreviewUrl('')
     setOcrText('')
+    setCompareDiffs([])
   }, [tool.id])
+
+  // Load metadata when file is selected for metadata tool
+  useEffect(() => {
+    if (tool.id !== 'metadata' || files.length === 0) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        const bytes = await readFileAsUint8Array(files[0])
+        const m = await readPdfMetadata(bytes)
+        if (!cancelled) setMeta(m)
+      } catch {
+        // ignore
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [tool.id, files])
+
+  // Load text file into mdInput when uploaded in md-to-pdf
+  useEffect(() => {
+    if (tool.id !== 'md-to-pdf' || files.length === 0) return
+    files[0].text().then((t) => setMdInput(t)).catch(() => {})
+  }, [tool.id, files])
 
   // Load thumbnails for Organize PDF
   useEffect(() => {
@@ -215,7 +288,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
   }
 
   const handleProcess = async () => {
-    if (files.length === 0) return
+    if (files.length === 0 && tool.id !== 'md-to-pdf') return
     setBusy(true)
     setError('')
     setResultInfo('')
@@ -223,7 +296,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
     setStatusText('Memproses secara lokal...')
 
     try {
-      const base = stripExt(files[0].name)
+      const base = files[0] ? stripExt(files[0].name) : 'dokumen'
 
       switch (tool.id) {
         case 'merge': {
@@ -441,6 +514,81 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
           setResultInfo(
             `PDF berhasil dikonversi ke PowerPoint (.pptx) (${formatBytes(out.byteLength)}).`
           )
+          break
+        }
+        case 'metadata': {
+          const bytes = await readFileAsUint8Array(files[0])
+          const out = await updatePdfMetadata(bytes, meta)
+          downloadBytes(out, `${base}_metadata.pdf`)
+          setResultInfo(`Metadata PDF berhasil diperbarui (${formatBytes(out.byteLength)}).`)
+          break
+        }
+        case 'extract-images': {
+          const bytes = await readFileAsUint8Array(files[0])
+          const res = await extractPdfImages(bytes, base)
+          downloadBytes(res.bytes, res.name, res.mime)
+          setResultInfo(
+            `Berhasil mengekstrak ${res.count} gambar → ${res.name} (${formatBytes(res.bytes.byteLength)}).`
+          )
+          break
+        }
+        case 'compare': {
+          if (files.length < 2) throw new Error('Pilih 2 file PDF untuk dibandingkan.')
+          const bytesA = await readFileAsUint8Array(files[0])
+          const bytesB = await readFileAsUint8Array(files[1])
+          const res = await comparePdfs(bytesA, bytesB)
+          setCompareDiffs(res.diffs)
+          setResultInfo(
+            `Perbandingan selesai: +${res.addedCount} baris ditambah, -${res.removedCount} baris dihapus.`
+          )
+          break
+        }
+        case 'pdf-to-markdown': {
+          const bytes = await readFileAsUint8Array(files[0])
+          const md = await pdfToMarkdown(bytes)
+          setOcrText(md)
+          setResultInfo('Berhasil mengekstrak teks PDF ke format Markdown.')
+          break
+        }
+        case 'nup': {
+          const bytes = await readFileAsUint8Array(files[0])
+          const out = await nUpPdf(bytes, nupCount)
+          downloadBytes(out, `${base}_${nupCount}up.pdf`)
+          setResultInfo(`Berhasil menyusun ${nupCount}-in-1 per lembar (${formatBytes(out.byteLength)}).`)
+          break
+        }
+        case 'header-footer': {
+          const bytes = await readFileAsUint8Array(files[0])
+          const out = await addHeaderFooter(bytes, {
+            header: hfHeader,
+            footer: hfFooter,
+            fontSize: hfSize,
+            align: hfAlign,
+          })
+          downloadBytes(out, `${base}_header_footer.pdf`)
+          setResultInfo(`Header & Footer berhasil ditambahkan (${formatBytes(out.byteLength)}).`)
+          break
+        }
+        case 'annotate': {
+          if (!annText.trim()) throw new Error('Teks anotasi tidak boleh kosong.')
+          const bytes = await readFileAsUint8Array(files[0])
+          const out = await annotatePdfText(bytes, {
+            pageIndex: Math.max(0, annPage - 1),
+            text: annText,
+            xPct: annX,
+            yPct: annY,
+            fontSize: annSize,
+            color: annColor,
+          })
+          downloadBytes(out, `${base}_annotated.pdf`)
+          setResultInfo(`Anotasi teks berhasil ditambahkan (${formatBytes(out.byteLength)}).`)
+          break
+        }
+        case 'md-to-pdf': {
+          if (!mdInput.trim()) throw new Error('Tulis atau tempel teks Markdown/HTML terlebih dahulu.')
+          const out = await markdownOrHtmlToPdf(mdInput)
+          downloadBytes(out, `${base}.pdf`)
+          setResultInfo(`Markdown/HTML berhasil dikonversi ke PDF (${formatBytes(out.byteLength)}).`)
           break
         }
       }
@@ -1096,6 +1244,181 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
                 </select>
               </div>
             )}
+
+            {tool.id === 'metadata' && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-600">Metadata PDF</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMeta({ title: '', author: '', subject: '', keywords: '', creator: '', producer: '' })
+                    }
+                    className="text-xs font-medium text-red-600 hover:underline"
+                  >
+                    Bersihkan Semua
+                  </button>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {(
+                    [
+                      ['title', 'Judul (Title)'],
+                      ['author', 'Penulis (Author)'],
+                      ['subject', 'Subjek (Subject)'],
+                      ['keywords', 'Kata Kunci (pisahkan koma)'],
+                      ['creator', 'Creator'],
+                      ['producer', 'Producer'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <div key={key}>
+                      <label className="mb-1 block text-xs font-semibold text-slate-600">{label}</label>
+                      <input
+                        type="text"
+                        value={meta[key]}
+                        onChange={(e) => setMeta((prev) => ({ ...prev, [key]: e.target.value }))}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {tool.id === 'nup' && (
+              <div className="flex gap-3">
+                {([2, 4] as const).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setNupCount(n)}
+                    className={`flex-1 rounded-xl border p-3 text-left transition ${
+                      nupCount === n
+                        ? 'border-red-500 bg-red-50'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    }`}
+                  >
+                    <p className="text-sm font-semibold text-slate-900">{n}-in-1 per Lembar A4</p>
+                    <p className="text-xs text-slate-500">
+                      {n === 2 ? 'A4 Landscape (2 halaman berdampingan)' : 'A4 Portrait (grid 2x2 halaman)'}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {tool.id === 'header-footer' && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Teks Header (Atas)</label>
+                  <input
+                    type="text"
+                    value={hfHeader}
+                    onChange={(e) => setHfHeader(e.target.value)}
+                    placeholder="Kosongkan jika tidak perlu"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Teks Footer (Bawah)</label>
+                  <input
+                    type="text"
+                    value={hfFooter}
+                    onChange={(e) => setHfFooter(e.target.value)}
+                    placeholder="Kosongkan jika tidak perlu"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Perataan</label>
+                  <select
+                    value={hfAlign}
+                    onChange={(e) => setHfAlign(e.target.value as 'left' | 'center' | 'right')}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="left">Kiri</option>
+                    <option value="center">Tengah</option>
+                    <option value="right">Kanan</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Ukuran Font</label>
+                  <input
+                    type="number"
+                    min={7}
+                    max={24}
+                    value={hfSize}
+                    onChange={(e) => setHfSize(Number(e.target.value))}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+            )}
+
+            {tool.id === 'annotate' && (
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="sm:col-span-3">
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Teks Anotasi</label>
+                  <input
+                    type="text"
+                    value={annText}
+                    onChange={(e) => setAnnText(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Halaman</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={annPage}
+                    onChange={(e) => setAnnPage(Number(e.target.value))}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Posisi X (%)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={95}
+                    value={annX}
+                    onChange={(e) => setAnnX(Number(e.target.value))}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Posisi Y (%)</label>
+                  <input
+                    type="number"
+                    min={5}
+                    max={95}
+                    value={annY}
+                    onChange={(e) => setAnnY(Number(e.target.value))}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Ukuran Font</label>
+                  <input
+                    type="number"
+                    min={8}
+                    max={72}
+                    value={annSize}
+                    onChange={(e) => setAnnSize(Number(e.target.value))}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Warna</label>
+                  <input
+                    type="color"
+                    value={annColor}
+                    onChange={(e) => setAnnColor(e.target.value)}
+                    className="h-9 w-full rounded border border-slate-300 bg-white"
+                  />
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1163,8 +1486,44 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
           </div>
         )}
 
+        {/* Markdown / HTML Editor (works without file upload too) */}
+        {tool.id === 'md-to-pdf' && (
+          <div className="mt-5">
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Tulis / Tempel Markdown atau HTML
+            </label>
+            <textarea
+              value={mdInput}
+              onChange={(e) => setMdInput(e.target.value)}
+              rows={10}
+              className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 font-mono text-xs text-slate-800"
+            />
+          </div>
+        )}
+
+        {/* Compare PDF Diff Viewer */}
+        {compareDiffs.length > 0 && (
+          <div className="mt-4 max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-xs">
+            {compareDiffs.map((d, i) => (
+              <div
+                key={i}
+                className={`rounded px-2 py-0.5 ${
+                  d.type === 'added'
+                    ? 'bg-emerald-100 text-emerald-900'
+                    : d.type === 'removed'
+                      ? 'bg-red-100 text-red-900 line-through'
+                      : 'text-slate-600'
+                }`}
+              >
+                {d.type === 'added' ? '+ ' : d.type === 'removed' ? '- ' : '  '}
+                {d.text}
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* Action Button */}
-        {files.length > 0 && (
+        {(files.length > 0 || tool.id === 'md-to-pdf') && (
           <div className="mt-6 flex justify-end">
             <button
               disabled={busy}
