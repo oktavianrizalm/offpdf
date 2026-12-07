@@ -14,11 +14,6 @@ export type ToolId =
   | 'redact'
   | 'compress'
   | 'ocr'
-  | 'docx-to-pdf'
-  | 'xlsx-to-pdf'
-  | 'pdf-to-docx'
-  | 'pdf-to-xlsx'
-  | 'pdf-to-pptx'
   | 'metadata'
   | 'extract-images'
   | 'compare'
@@ -93,51 +88,6 @@ export const TOOLS: ToolDef[] = [
     category: 'Konversi',
     color: 'bg-emerald-500',
     accept: '.pdf,application/pdf',
-  },
-  {
-    id: 'docx-to-pdf',
-    name: 'Word to PDF',
-    description: 'Konversi dokumen Word (.docx) ke PDF secara lokal di browser.',
-    category: 'Konversi',
-    color: 'bg-blue-600',
-    accept: '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    lazy: true,
-  },
-  {
-    id: 'xlsx-to-pdf',
-    name: 'Excel to PDF',
-    description: 'Konversi spreadsheet Excel (.xlsx/.xls) menjadi tabel PDF rapi.',
-    category: 'Konversi',
-    color: 'bg-green-600',
-    accept: '.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    lazy: true,
-  },
-  {
-    id: 'pdf-to-docx',
-    name: 'PDF to Word',
-    description: 'Ekstrak teks PDF menjadi dokumen Word (.docx) yang bisa diedit.',
-    category: 'Konversi',
-    color: 'bg-blue-700',
-    accept: '.pdf,application/pdf',
-    lazy: true,
-  },
-  {
-    id: 'pdf-to-xlsx',
-    name: 'PDF to Excel',
-    description: 'Ekstrak baris & kolom teks PDF ke spreadsheet Excel (.xlsx).',
-    category: 'Konversi',
-    color: 'bg-emerald-700',
-    accept: '.pdf,application/pdf',
-    lazy: true,
-  },
-  {
-    id: 'pdf-to-pptx',
-    name: 'PDF to PowerPoint',
-    description: 'Ubah setiap halaman PDF menjadi slide PowerPoint (.pptx) rapi.',
-    category: 'Konversi',
-    color: 'bg-orange-600',
-    accept: '.pdf,application/pdf',
-    lazy: true,
   },
   {
     id: 'page-numbers',

@@ -9,8 +9,6 @@ import {
   FileDiff,
   FileImage,
   FileKey2,
-  FileSpreadsheet,
-  FileText,
   FileType,
   FolderKanban,
   Grid2x2,
@@ -27,7 +25,6 @@ import {
   Moon,
   PanelTop,
   PenTool,
-  Presentation,
   RefreshCw,
   RotateCw,
   Scaling,
@@ -64,11 +61,6 @@ const ICONS: Record<ToolId, React.ReactNode> = {
   redact: <EyeOff className="h-5 w-5" />,
   compress: <Minimize2 className="h-5 w-5" />,
   ocr: <ScanText className="h-5 w-5" />,
-  'docx-to-pdf': <FileText className="h-5 w-5" />,
-  'xlsx-to-pdf': <FileSpreadsheet className="h-5 w-5" />,
-  'pdf-to-docx': <FileText className="h-5 w-5" />,
-  'pdf-to-xlsx': <FileSpreadsheet className="h-5 w-5" />,
-  'pdf-to-pptx': <Presentation className="h-5 w-5" />,
   metadata: <Info className="h-5 w-5" />,
   'extract-images': <Images className="h-5 w-5" />,
   compare: <FileDiff className="h-5 w-5" />,
@@ -100,7 +92,11 @@ function loadJson<T>(key: string, fallback: T): T {
 }
 
 export default function App() {
-  const [activeTool, setActiveTool] = useState<ToolDef | null>(null)
+  const [activeTool, setActiveTool] = useState<ToolDef | null>(() => {
+    if (typeof window === 'undefined') return null
+    const hashId = window.location.hash.replace(/^#/, '')
+    return TOOLS.find((t) => t.id === hashId) || null
+  })
   const [navTab, setNavTab] = useState<NavTab>('Semua')
   const [query, setQuery] = useState('')
   const [online, setOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true)
@@ -153,6 +149,7 @@ export default function App() {
 
   const openTool = (tool: ToolDef) => {
     setActiveTool(tool)
+    window.history.replaceState(null, '', `#${tool.id}`)
     setCmdOpen(false)
     setMobileMenuOpen(false)
     setRecentIds((prev) => {
@@ -160,6 +157,11 @@ export default function App() {
       localStorage.setItem('offpdf:recent', JSON.stringify(next))
       return next
     })
+  }
+
+  const closeTool = () => {
+    setActiveTool(null)
+    window.history.replaceState(null, '', window.location.pathname)
   }
 
   const toggleFavorite = (e: React.MouseEvent, id: ToolId) => {
@@ -173,7 +175,7 @@ export default function App() {
 
   const selectNav = (tab: NavTab) => {
     setNavTab(tab)
-    setActiveTool(null)
+    closeTool()
     setMobileMenuOpen(false)
   }
 
@@ -220,7 +222,7 @@ export default function App() {
               off<span className="text-red-600">PDF</span>
             </span>
             <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              30 Alat PDF Offline
+              25 Alat PDF Offline
             </p>
           </div>
         </button>
@@ -382,7 +384,7 @@ export default function App() {
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
           {activeTool ? (
-            <ToolWorkspace tool={activeTool} onBack={() => setActiveTool(null)} />
+            <ToolWorkspace tool={activeTool} onBack={closeTool} />
           ) : (
             <>
               {/* Compact Directory Header */}

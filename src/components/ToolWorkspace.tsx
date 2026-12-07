@@ -469,65 +469,6 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
           setResultInfo(`OCR selesai untuk ${res.pages.length} halaman.`)
           break
         }
-        case 'docx-to-pdf': {
-          setStatusText('Memuat modul Word to PDF (lazy-load)...')
-          const { docxToPdf } = await import('../engines/lazyOffice')
-          const bytes = await readFileAsUint8Array(files[0])
-          const out = await docxToPdf(bytes, setProgress)
-          downloadBytes(out, `${base}.pdf`)
-          setResultInfo(`Word berhasil dikonversi ke PDF (${formatBytes(out.byteLength)}).`)
-          break
-        }
-        case 'xlsx-to-pdf': {
-          setStatusText('Memuat modul Excel to PDF (lazy-load)...')
-          const { xlsxToPdf } = await import('../engines/lazyOffice')
-          const bytes = await readFileAsUint8Array(files[0])
-          const out = await xlsxToPdf(bytes, setProgress)
-          downloadBytes(out, `${base}.pdf`)
-          setResultInfo(`Excel berhasil dikonversi ke PDF (${formatBytes(out.byteLength)}).`)
-          break
-        }
-        case 'pdf-to-docx': {
-          setStatusText('Memuat modul PDF to Word (lazy-load)...')
-          const { pdfToDocx } = await import('../engines/lazyOffice')
-          const bytes = await readFileAsUint8Array(files[0])
-          const out = await pdfToDocx(bytes, setProgress)
-          downloadBytes(
-            out,
-            `${base}.docx`,
-            'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-          )
-          setResultInfo(`PDF berhasil dikonversi ke Word (.docx) (${formatBytes(out.byteLength)}).`)
-          break
-        }
-        case 'pdf-to-xlsx': {
-          setStatusText('Memuat modul PDF to Excel (lazy-load)...')
-          const { pdfToXlsx } = await import('../engines/lazyOffice')
-          const bytes = await readFileAsUint8Array(files[0])
-          const out = await pdfToXlsx(bytes, setProgress)
-          downloadBytes(
-            out,
-            `${base}.xlsx`,
-            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-          )
-          setResultInfo(`PDF berhasil dikonversi ke Excel (.xlsx) (${formatBytes(out.byteLength)}).`)
-          break
-        }
-        case 'pdf-to-pptx': {
-          setStatusText('Memuat modul PDF to PowerPoint (lazy-load)...')
-          const { pdfToPptx } = await import('../engines/lazyOffice')
-          const bytes = await readFileAsUint8Array(files[0])
-          const out = await pdfToPptx(bytes, setProgress)
-          downloadBytes(
-            out,
-            `${base}.pptx`,
-            'application/vnd.openxmlformats-officedocument.presentationml.presentation'
-          )
-          setResultInfo(
-            `PDF berhasil dikonversi ke PowerPoint (.pptx) (${formatBytes(out.byteLength)}).`
-          )
-          break
-        }
         case 'metadata': {
           const bytes = await readFileAsUint8Array(files[0])
           const out = await updatePdfMetadata(bytes, meta)
@@ -1639,6 +1580,7 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
         {(files.length > 0 || tool.id === 'md-to-pdf') && (
           <div className="mt-5">
             <button
+              type="button"
               disabled={busy}
               onClick={handleProcess}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700 disabled:opacity-50"

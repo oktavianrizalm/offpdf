@@ -46,6 +46,7 @@ export default defineConfig({
     }),
   ],
   optimizeDeps: {
+    include: ['jspdf'],
     exclude: ['tesseract.js'],
   },
 })
