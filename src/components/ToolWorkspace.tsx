@@ -35,6 +35,7 @@ import { renderPdfPageToCanvas, renderPdfThumbnails } from '../engines/pdfjs'
 import type { CompressionLevel } from '../engines/lazyCompress'
 import {
   addHeaderFooter,
+  addPdfMargins,
   annotatePdfText,
   comparePdfs,
   extractPdfImages,
@@ -42,6 +43,7 @@ import {
   nUpPdf,
   pdfToMarkdown,
   readPdfMetadata,
+  resizePdf,
   updatePdfMetadata,
   type CompareDiffLine,
   type PdfMetadata,
@@ -166,6 +168,16 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
   const [mdInput, setMdInput] = useState(
     '# Judul Dokumen\n\nTulis atau tempel teks **Markdown** atau HTML di sini.\n\n## Subjudul\nDokumen ini akan dikonversi ke PDF secara 100% offline.'
   )
+
+  // Resize PDF
+  const [resizeTarget, setResizeTarget] = useState<'a4' | 'letter' | 'legal'>('a4')
+  const [resizeOrient, setResizeOrient] = useState<'portrait' | 'landscape'>('portrait')
+
+  // PDF Margins
+  const [marginTop, setMarginTop] = useState(36)
+  const [marginRight, setMarginRight] = useState(36)
+  const [marginBottom, setMarginBottom] = useState(36)
+  const [marginLeft, setMarginLeft] = useState(36)
 
   useEffect(() => {
     setFiles([])
@@ -591,6 +603,30 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
           setResultInfo(`Markdown/HTML berhasil dikonversi ke PDF (${formatBytes(out.byteLength)}).`)
           break
         }
+        case 'resize': {
+          const bytes = await readFileAsUint8Array(files[0])
+          const out = await resizePdf(bytes, {
+            targetSize: resizeTarget,
+            orientation: resizeOrient,
+          })
+          downloadBytes(out, `${base}_${resizeTarget}.pdf`)
+          setResultInfo(
+            `Halaman berhasil diubah ke ${resizeTarget.toUpperCase()} (${resizeOrient}) (${formatBytes(out.byteLength)}).`
+          )
+          break
+        }
+        case 'margins': {
+          const bytes = await readFileAsUint8Array(files[0])
+          const out = await addPdfMargins(bytes, {
+            top: marginTop,
+            right: marginRight,
+            bottom: marginBottom,
+            left: marginLeft,
+          })
+          downloadBytes(out, `${base}_margins.pdf`)
+          setResultInfo(`Margin putih berhasil ditambahkan (${formatBytes(out.byteLength)}).`)
+          break
+        }
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Terjadi kesalahan saat memproses file.')
@@ -601,73 +637,97 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
   }
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-6xl">
       <button
         onClick={onBack}
-        className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"
+        className="mb-4 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
       >
         <ArrowLeft className="h-4 w-4" /> Kembali ke semua alat
       </button>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-2xl font-bold text-slate-900">{tool.name}</h2>
-            </div>
-            <p className="mt-1 text-sm text-slate-600">{tool.description}</p>
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Left Main Stage (Dropzone + Files + Progress + Output) */}
+        <div className="space-y-4 lg:col-span-7">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <FileDropzone accept={tool.accept} multiple={tool.multiple} onFiles={handleAddFiles} />
+
+            {/* File list */}
+            {files.length > 0 && (
+              <div className="mt-5 space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  File Dipilih ({files.length})
+                </p>
+                {files.map((f, idx) => (
+                  <div
+                    key={`${f.name}-${idx}`}
+                    className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm dark:border-slate-800 dark:bg-slate-800/60"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <FileText className="h-4 w-4 shrink-0 text-red-500" />
+                      <span className="truncate font-medium text-slate-800 dark:text-slate-100">{f.name}</span>
+                      <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">
+                        ({formatBytes(f.size)})
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {tool.multiple && (
+                        <>
+                          <button
+                            onClick={() => moveFile(idx, -1)}
+                            className="rounded p-1 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700"
+                            title="Naikkan"
+                          >
+                            <ArrowUp className="h-4 w-4" />
+                          </button>
+                          <button
+                            onClick={() => moveFile(idx, 1)}
+                            className="rounded p-1 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700"
+                            title="Turunkan"
+                          >
+                            <ArrowDown className="h-4 w-4" />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
+                        className="rounded p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40"
+                        title="Hapus"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Progress */}
+            {busy && (
+              <div className="mt-5 rounded-xl bg-slate-100 p-4 dark:bg-slate-800">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  <Loader2 className="h-4 w-4 animate-spin text-red-600" />
+                  <span>{statusText || 'Memproses...'}</span>
+                  {progress > 0 && <span className="ml-auto font-bold">{progress}%</span>}
+                </div>
+                {progress > 0 && (
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                    <div className="h-full bg-red-600 transition-all" style={{ width: `${progress}%` }} />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
-        <FileDropzone accept={tool.accept} multiple={tool.multiple} onFiles={handleAddFiles} />
-
-        {/* File list */}
-        {files.length > 0 && (
-          <div className="mt-5 space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              File Dipilih ({files.length})
-            </p>
-            {files.map((f, idx) => (
-              <div
-                key={`${f.name}-${idx}`}
-                className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <FileText className="h-4 w-4 shrink-0 text-red-500" />
-                  <span className="truncate font-medium text-slate-800">{f.name}</span>
-                  <span className="shrink-0 text-xs text-slate-500">({formatBytes(f.size)})</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  {tool.multiple && (
-                    <>
-                      <button
-                        onClick={() => moveFile(idx, -1)}
-                        className="rounded p-1 text-slate-500 hover:bg-slate-200"
-                        title="Naikkan"
-                      >
-                        <ArrowUp className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={() => moveFile(idx, 1)}
-                        className="rounded p-1 text-slate-500 hover:bg-slate-200"
-                        title="Turunkan"
-                      >
-                        <ArrowDown className="h-4 w-4" />
-                      </button>
-                    </>
-                  )}
-                  <button
-                    onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
-                    className="rounded p-1 text-red-500 hover:bg-red-50"
-                    title="Hapus"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        {/* Right Sticky Settings & Action Panel */}
+        <div className="lg:col-span-5">
+          <div className="sticky top-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <div className="mb-4 border-b border-slate-100 pb-4 dark:border-slate-800">
+              <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">{tool.name}</h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                {tool.description}
+              </p>
+            </div>
 
         {/* Tool-specific options */}
         {files.length > 0 && (
@@ -1419,6 +1479,59 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
                 </div>
               </div>
             )}
+
+            {tool.id === 'resize' && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Ukuran Kertas</label>
+                  <select
+                    value={resizeTarget}
+                    onChange={(e) => setResizeTarget(e.target.value as 'a4' | 'letter' | 'legal')}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="a4">A4 (210 × 297 mm)</option>
+                    <option value="letter">Letter (216 × 279 mm)</option>
+                    <option value="legal">Legal (216 × 356 mm)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Orientasi</label>
+                  <select
+                    value={resizeOrient}
+                    onChange={(e) => setResizeOrient(e.target.value as 'portrait' | 'landscape')}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="portrait">Portrait (Tegak)</option>
+                    <option value="landscape">Landscape (Mendatar)</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {tool.id === 'margins' && (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[
+                  ['Atas (pt)', marginTop, setMarginTop],
+                  ['Kanan (pt)', marginRight, setMarginRight],
+                  ['Bawah (pt)', marginBottom, setMarginBottom],
+                  ['Kiri (pt)', marginLeft, setMarginLeft],
+                ].map(([label, val, setter]) => (
+                  <div key={label as string}>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">
+                      {label as string}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={300}
+                      value={val as number}
+                      onChange={(e) => (setter as (n: number) => void)(Number(e.target.value))}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -1524,17 +1637,25 @@ export const ToolWorkspace: React.FC<ToolWorkspaceProps> = ({ tool, onBack }) =>
 
         {/* Action Button */}
         {(files.length > 0 || tool.id === 'md-to-pdf') && (
-          <div className="mt-6 flex justify-end">
+          <div className="mt-5">
             <button
               disabled={busy}
               onClick={handleProcess}
-              className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700 disabled:opacity-50"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
               Proses {tool.name}
             </button>
           </div>
         )}
+
+        {files.length === 0 && tool.id !== 'md-to-pdf' && (
+          <p className="rounded-xl bg-slate-50 p-3 text-center text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+            Pilih file di panel sebelah kiri untuk menampilkan opsi & tombol proses.
+          </p>
+        )}
+          </div>
+        </div>
       </div>
     </div>
   )

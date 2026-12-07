@@ -310,3 +310,55 @@ export async function markdownOrHtmlToPdf(input: string): Promise<Uint8Array> {
 
   return new Uint8Array(doc.output('arraybuffer'))
 }
+
+export async function resizePdf(
+  bytes: Uint8Array,
+  options: { targetSize: 'a4' | 'letter' | 'legal'; orientation: 'portrait' | 'landscape' }
+): Promise<Uint8Array> {
+  const src = await PDFDocument.load(bytes, { ignoreEncryption: true })
+  const out = await PDFDocument.create()
+  const baseSizes = {
+    a4: [595.28, 841.89],
+    letter: [612, 792],
+    legal: [612, 1008],
+  }
+  const [bw, bh] = baseSizes[options.targetSize]
+  const [tw, th] = options.orientation === 'landscape' ? [bh, bw] : [bw, bh]
+
+  const embeddedPages = await out.embedPages(src.getPages())
+  for (const ep of embeddedPages) {
+    const page = out.addPage([tw, th])
+    const scale = Math.min(tw / ep.width, th / ep.height)
+    const dw = ep.width * scale
+    const dh = ep.height * scale
+    page.drawPage(ep, {
+      x: (tw - dw) / 2,
+      y: (th - dh) / 2,
+      width: dw,
+      height: dh,
+    })
+  }
+  return out.save({ useObjectStreams: true })
+}
+
+export async function addPdfMargins(
+  bytes: Uint8Array,
+  margins: { top: number; right: number; bottom: number; left: number }
+): Promise<Uint8Array> {
+  const src = await PDFDocument.load(bytes, { ignoreEncryption: true })
+  const out = await PDFDocument.create()
+  const embeddedPages = await out.embedPages(src.getPages())
+
+  for (const ep of embeddedPages) {
+    const newW = ep.width + margins.left + margins.right
+    const newH = ep.height + margins.top + margins.bottom
+    const page = out.addPage([newW, newH])
+    page.drawPage(ep, {
+      x: margins.left,
+      y: margins.bottom,
+      width: ep.width,
+      height: ep.height,
+    })
+  }
+  return out.save({ useObjectStreams: true })
+}

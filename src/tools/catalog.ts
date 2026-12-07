@@ -27,6 +27,8 @@ export type ToolId =
   | 'header-footer'
   | 'annotate'
   | 'md-to-pdf'
+  | 'resize'
+  | 'margins'
 
 export type ToolCategory = 'Semua' | 'Atur PDF' | 'Konversi' | 'Edit & Keamanan' | 'Special Tool'
 
@@ -275,5 +277,21 @@ export const TOOLS: ToolDef[] = [
     category: 'Konversi',
     color: 'bg-fuchsia-600',
     accept: '.md,.txt,.html,text/plain,text/markdown,text/html',
+  },
+  {
+    id: 'resize',
+    name: 'PDF Resize',
+    description: 'Ubah ukuran seluruh halaman PDF ke standar A4, Letter, atau Legal.',
+    category: 'Atur PDF',
+    color: 'bg-cyan-600',
+    accept: '.pdf,application/pdf',
+  },
+  {
+    id: 'margins',
+    name: 'PDF Margins',
+    description: 'Tambahkan margin putih di sekeliling halaman PDF untuk cetak atau catatan.',
+    category: 'Edit & Keamanan',
+    color: 'bg-emerald-600',
+    accept: '.pdf,application/pdf',
   },
 ]
